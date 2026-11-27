@@ -14,8 +14,8 @@ import time
 from confluent_kafka import Consumer
 
 TOPICO = "pagamentos"
-# Padrão: broker local. Em duas máquinas: KAFKA_HOST=<ip da VPS>.
-BROKER = f"{os.environ.get('KAFKA_HOST', 'localhost')}:9092"
+# Broker local.
+BROKER = "localhost:9092"
 
 
 def main():

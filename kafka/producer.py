@@ -7,15 +7,14 @@ Uso: python producer.py [--quantidade 12] [--intervalo 0.5] [--inicio 1]
 """
 import argparse
 import json
-import os
 import random
 import time
 
 from confluent_kafka import Producer
 
 TOPICO = "pagamentos"
-# Padrão: broker local. Em duas máquinas: KAFKA_HOST=<ip da VPS>.
-BROKER = f"{os.environ.get('KAFKA_HOST', 'localhost')}:9092"
+# Broker local.
+BROKER = "localhost:9092"
 TIPOS = ["pix", "cartao", "boleto"]
 
 

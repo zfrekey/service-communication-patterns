@@ -3,7 +3,7 @@
 set -euo pipefail
 
 BIN=/opt/kafka/bin
-# Listener interno: funciona dentro do container qualquer que seja o KAFKA_HOST.
+# Listener interno do container.
 BROKER=kafka:29092
 TOPICO=pagamentos
 
