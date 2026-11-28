@@ -1,6 +1,6 @@
 # RabbitMQ
 
-Estudo do RabbitMQ como middleware de mensagens: roteamento, balanceamento, persistência, confirmação e prioridade. Cada característica aparece **executando** na demonstração (até 5 min).
+Estudo do RabbitMQ como middleware de mensagens, **limitado ao que a aula 6 ensinou**: os três tipos de exchange (direct, fanout e topic), mensagens persistentes x transientes e confirmação (aceita/rejeitada). Cada característica aparece **executando** na demonstração, com as linhas de código responsáveis mostradas antes (~5:30 de um limite de 6 min).
 
 ## Cenário
 - **Serviço A** (producer, Python com `pika`) publica pagamentos `{ id, valor, tipo }`.
@@ -8,71 +8,59 @@ Estudo do RabbitMQ como middleware de mensagens: roteamento, balanceamento, pers
 - Um dos consumers em segunda linguagem (Node com `amqplib` ou Java) para mostrar interoperabilidade.
 - Broker: `rabbitmq:4-management` (AMQP na 5672, painel em http://localhost:15672).
 
-## Ambiente da gravação: notebook + VPS
-Decidido: o broker roda na **VPS** (Hostinger KVM 2, 4 GB de RAM, onde também ficam o portfólio e o xadrez de outro trabalho), e o notebook se conecta por **túnel SSH**. Na tela ficam dois terminais lado a lado (`usuario@vps` e `usuario@notebook`), mostrando que A e B estão em máquinas diferentes e só se conhecem pelo broker.
+## Ambiente da gravação: tudo local
+Decidido: broker, producer e consumers rodam no notebook. O desacoplamento aparece nos processos separados (A, B e C em terminais diferentes, cada um só conhecendo o broker).
 
-Por que a VPS e não outro PC: ela já fica ligada, já tem acesso por SSH e não depende de as duas máquinas estarem na mesma rede (Wi-Fi da faculdade costuma isolar os aparelhos).
+O compose publica as portas só em `127.0.0.1`, então nada fica exposto na rede (Wi-Fi da faculdade inclusive).
 
-Por que túnel e não porta aberta: a VPS hospeda coisas no ar, e com o túnel nenhuma porta nova fica exposta. Os scripts continuam usando `localhost`, que no notebook é o túnel. Vale dizer isso no vídeo.
+**Tela:** VS Code em tela cheia, editor em cima e três terminais embaixo, nomeados "A (producer)", "B" e "C". O painel web não é usado no vídeo: tudo é provado pela saída dos consumers nos terminais.
 
-Passo a passo, alternativa com porta aberta e firewall: [DUAS-MAQUINAS.md](DUAS-MAQUINAS.md).
-
-**Antes de ensaiar (na VPS):** `docker --version`; RAM livre com `free -h` (o RabbitMQ usa ~200 MB).
-
-**Túnel (no notebook):** `ssh -N -L 5672:localhost:5672 -L 15672:localhost:15672 usuario@vps`, com o RabbitMQ local parado (mesma porta).
-
-**O que roda onde:**
-| Cena | VPS | Notebook |
-|---|---|---|
-| Roteamento | `roteamento/*.py` | painel em :15672 |
-| Balanceamento | producer e consumer C | consumer B (`--consumers 3` no ponderado) |
-| Persistente x transiente | producer e `docker compose restart rabbitmq` | consumer lendo o que sobrou |
-| Com e sem confirmação | producer e consumer C | consumer B com `--cair-apos`: cai no notebook, a mensagem reaparece em C na VPS |
-| Prioridade | producer | consumer com `--prefetch 1` |
-| Interoperabilidade | `consumer.py` | `consumer.js` |
-
-Depois da gravação: `docker compose down` para devolver a RAM ao portfólio e ao xadrez.
+| Cena | A (producer) | B | C |
+|---|---|---|---|
+| Roteamento | `python -m roteamento.*` | | |
+| Persistente x transiente | producer e `docker compose restart rabbitmq` | `consumer.py --fila duravel` | |
+| Com e sem confirmação | producer | `consumer.py` com `--cair-apos` | `consumer.py --nome C` recebe a reentrega |
+| Interoperabilidade | producer com `--intervalo 0.2` | `consumer.py` | `node consumer.js` |
 
 ## Requisitos e como provar cada um
 | Requisito | Demo | O que aparece na tela |
 |---|---|---|
-| Direct | A publica com chave `pix` ou `cartao`; B ligado a `pix`, C a `cartao` | Cada consumer só recebe a sua chave |
+| Direct | A publica com chave `pix`, `cartao` ou `boleto`; B ligado a `pix`, C a `cartao`, D a `pix` e `boleto` | Cada consumer só recebe a sua chave; `pix` vai para B e D (vira fanout, como diz a aula) |
 | Fanout | A publica uma vez; B, C e D ligados à exchange | Os três recebem a mesma mensagem |
 | Topic | Chave `pagamento.<tipo>.<status>`; B em `pagamento.pix.*`, C em `*.*.negado`, D em `#` | Tabela de quem recebeu cada mensagem |
-| Headers | B com `x-match: all` (`tipo=pix`, `alto=sim`), C com `x-match: any` | Mesma mensagem chega em um e não no outro |
-| Default exchange | `exchange=""` e `routing_key=<nome da fila>` | "Mandar direto para a fila" também passa por uma exchange |
-| Round-robin | B e C na mesma fila | 1→B, 2→C, 3→B... |
-| Round-robin ponderado | B com **3 consumers** e C com **1** na mesma fila | B recebe ~3 de cada 4 |
 | Persistente | Fila durável + `delivery_mode=2`; reiniciar o broker | Mensagem continua na fila |
 | Transiente | `delivery_mode=1` | Mensagem some após o restart |
 | Sem confirmação | `auto_ack=True`; matar B no meio | Mensagens perdidas |
-| Com confirmação (consumer) | Ack manual; matar B antes do ack | Mensagem volta para a fila e vai para C (`redelivered=True`) |
-| Com confirmação (producer) | `confirm_delivery()` + `mandatory=True` | Publicar em destino inexistente dá erro; sem confirms, falha silenciosa |
-| Prioridade | Fila com `x-max-priority=10`; A publica com B parado; B consome com `prefetch_count=1` | Ordem de chegada segue a prioridade, não a ordem de envio |
+| Com confirmação | Ack manual; matar B antes do ack | Mensagem volta para a fila e vai para C (`redelivered=True`) |
 
 ### Detalhes que fazem a demo funcionar
-- **Ponderado:** o RabbitMQ faz round-robin **entre consumers**, não entre processos. Um processo com 3 consumers na fila tem peso 3. `prefetch_count` diferente não pondera se o consumer processa uma mensagem por vez.
-- **Bônus (fair dispatch):** `prefetch_count=1` e B mais lento que C (`sleep`): C recebe mais, porque o broker só entrega quando há ack.
 - **Persistência exige as duas coisas:** fila durável **e** mensagem persistente.
+- **Confirmação com `--prefetch 1`:** sem limite, o broker empurra todas as mensagens para B de uma vez; com 1, só a mensagem sem ack volta para a fila e vai para C.
 - **Restart sem perder dados:** fixar `hostname:` no `docker-compose.yml` (o nome do nó depende dele), usar volume em `/var/lib/rabbitmq` e `docker compose restart` em vez de `down`.
 - **RabbitMQ 4.x:** fila clássica não durável e não exclusiva está depreciada; para fila transiente, usar `exclusive`/`auto_delete`.
-- **Prioridade:** usar fila **clássica** (quorum queue só tem 2 níveis). Só aparece com mensagens acumuladas, por isso o consumer começa parado.
 
-## Roteiro do vídeo (duração alvo: 5 min completos)
-| Tempo | Cena | Mostra | Fala |
+## Roteiro do vídeo (~5:30 em ritmo natural; limite de 6 min)
+Fala completa e linhas de código de cada cena: [rabbitmq/ROTEIRO-FALA.md](rabbitmq/ROTEIRO-FALA.md).
+
+O vídeo é organizado em torno dos 4 tópicos do trabalho ([PLANO.md](PLANO.md), "Objetivo"), com a teoria de **como funciona** em destaque:
+
+| Tópico | Onde aparece |
+|---|---|
+| Como funciona (modelo, conceitos centrais, garantias) | Cena 1 inteira; garantias nas cenas 4 e 5 |
+| Vantagens (distribuição, desacoplamento, desempenho) | Desacoplamento e desempenho na 4, distribuição na 6 |
+| Interoperabilidade | Cena 6 |
+| Paradigma de comunicação | Assíncrono x request/response na 1, publica/assina na 3, ponto a ponto na 6 |
+
+| Tempo | Cena | Código / demo | Fala |
 |---|---|---|---|
-| 0:00-0:35 | Intro | Diagrama A → exchange → binding → fila → B/C/D; painel em :15672 | MOM: "comunicação assíncrona persistente", A não conhece B; AMQP: conexão, canal, exchange, fila; "Uma exchange nunca armazena mensagens" |
-| 0:35-1:00 | Direct | A publica `pix` e `cartao`; B e C recebem só a sua | Roteamento por chave exata |
-| 1:00-1:20 | Fanout | Uma publicação, B, C e D recebem | Broadcast; a chave é ignorada |
-| 1:20-1:50 | Topic | Tabela de quem recebeu cada chave | Curingas `*` (uma palavra) e `#` (zero ou mais) |
-| 1:50-2:10 | Headers e default | `x-match all` x `any`; publicação com `exchange=""` | Roteamento por atributos; toda fila já está ligada à default exchange |
-| 2:10-2:55 | Balanceamento | Round-robin 1→B, 2→C...; depois B com 3 consumers e C com 1 | Competing consumers e escala horizontal; o peso é o número de consumers |
-| 2:55-3:25 | Persistente x transiente | Restart do broker; a persistente continua, a transiente some | Fila durável **e** mensagem persistente; custo de disco x vazão |
-| 3:25-4:00 | Com e sem confirmação | `auto_ack`: matar B perde mensagens; ack manual: a mensagem volta e vai para C; publisher confirm com erro | At-most-once x at-least-once; confirmação nos dois lados (consumer e producer) |
-| 4:00-4:30 | Prioridade | Fila acumulada sendo consumida fora da ordem de envio | `x-max-priority`; só tem efeito com mensagens acumuladas |
-| 4:30-5:00 | Interoperabilidade e fechamento | Consumer Node/Java na mesma fila | Vantagens do RabbitMQ; uma frase sobre Kafka: fila entrega e apaga, log retém |
+| 0:00-1:35 | 1. Como funciona | Diagrama; barra lateral com a pasta `rabbitmq` | MOM assíncrono persistente (x request/response); AMQP; exchange, binding, fila, ack; organização do código |
+| 1:35-2:10 | 2. Direct | `direct.py`: bindings; rodar | Chave exata; mesma chave em várias filas vira fanout |
+| 2:10-2:55 | 3. Fanout e topic | `fanout.py` e `topic.py`: bindings; rodar | Fanout = publica/assina; topic com `*` e `#` |
+| 2:55-3:40 | 4. Persistência e desacoplamento | `delivery_mode`; publicar sem consumer; restart | Mensagens esperando sem receptor = desacoplamento no tempo; fila absorve picos = desempenho; fila durável e mensagem persistente |
+| 3:40-4:25 | 5. Confirmação | `basic_ack`, `basic_consume`; B cai com e sem ack | Ack automático x manual; reentrega; C assume quando B cai |
+| 4:25-5:00 | 6. Interoperabilidade, distribuição e encerramento | `consumer.js`; Python e Node na mesma fila | Dividem 5 e 5 = distribuição, ponto a ponto; AMQP aberto + JSON |
 
-Se faltar tempo, a default exchange vira uma frase e o fair dispatch fica de fora.
+Sem cena de fechamento: paradigma e vantagens são ditos nas cenas em que aparecem. Dá ~5:30 em ritmo natural, dentro do limite de 6 min.
 
 ## Material da aula 6 (citar no vídeo)
 Trechos da aula `Aula06-sd-comunicacao.pdf`, **exatamente como o professor escreveu**. A coluna "Cena" diz onde cada um entra no roteiro. O RabbitMQ fecha a parte da aula sobre MOM e AMQP; a aula o cita pelo nome.
@@ -87,7 +75,7 @@ Trechos da aula `Aula06-sd-comunicacao.pdf`, **exatamente como o professor escre
 | Intro | "Em 2006, um grupo de trabalho foi formado para alterar essa situação, o que resultou na especificação do Protocolo Avançado de Fila de Mensagens, ou simplesmente AMQP." (motivação: "As soluções de fila de mensagens são, em grande parte, soluções proprietárias.") |
 | Intro | "O AMQP permite que um aplicativo estabeleça uma conexão com um gerenciador de filas; uma conexão é um contêiner para vários canais unidirecionais."; "O AMQP pressupõe que o TCP seja utilizado para estabelecer conexões." |
 | Intro | "O servidor RabbitMQ é uma das implementações mais populares do AMQP."; "Baseado na versão 0.9 do AMQP, mas oferece suporte total à versão 1.0." |
-| Intro / Default | "Em vez de manipular diretamente filas, os produtores entram em contato com uma exchange, que, por sua vez, coloca mensagens em uma ou várias filas." |
+| Intro | "Em vez de manipular diretamente filas, os produtores entram em contato com uma exchange, que, por sua vez, coloca mensagens em uma ou várias filas." |
 | Intro | "Uma exchange nunca armazena mensagens; ela apenas garante que uma mensagem seja colocada em uma fila apropriada." |
 | Fanout | Fanout Exchange (Troca de Emissão): "Roteia mensagens para todas as filas vinculadas a ela."; "Ignora completamente a chave de roteamento na mensagem." |
 | Direct | Direct Exchange (Troca Direta): "Roteia mensagens para filas com base em uma chave de roteamento."; "A chave de roteamento deve corresponder exatamente à chave especificada na mensagem."; "Se várias filas se associarem à mesma chave, funciona como fanout." → é o caso de B e D ligados a `pix` |
@@ -96,35 +84,36 @@ Trechos da aula `Aula06-sd-comunicacao.pdf`, **exatamente como o professor escre
 | Persistente x transiente | Persistente: "Uma mensagem é armazenada pelo middleware de comunicação durante o tempo que for necessário para entregá-la ao receptor". Transiente: "Caso o middleware não possa entregar a mensagem, ela será descartada" |
 | Com e sem confirmação | "O receptor pode indicar ao remetente se sua mensagem foi aceita (significando que foi processada com sucesso) ou rejeitada." |
 | Com e sem confirmação | Passos da transferência: a mensagem fica "em um estado não resolvido" até o receptor informar que concluiu; "como o aplicativo receptor pode indicar à camada de comunicação subjacente do AMQP que concluiu o processamento de uma mensagem, o AMQP possibilita uma confiabilidade real na comunicação de ponta a ponta." |
-| Prioridade / Balanceamento | "O controle de fluxo é estabelecido por meio de créditos: um receptor pode informar ao remetente quantas mensagens ele tem permissão para enviar." → é a ideia do `prefetch_count` |
-| Balanceamento | Interface básica do MOM: "get: bloqueie até que a fila especificada esteja não vazia e retire a primeira mensagem"; "poll: verifique uma fila especificada em busca de mensagens e retire a primeira, se houver. Nunca bloqueie."; "notify: instale um manipulador (callback) a ser chamado quando uma mensagem for colocada em uma fila específica." → `basic_get` é o poll; `basic_consume` com callback é o notify |
+| Com e sem confirmação | "O controle de fluxo é estabelecido por meio de créditos: um receptor pode informar ao remetente quantas mensagens ele tem permissão para enviar." → é a ideia do `prefetch_count`, usado na demo de confirmação |
+| Roteamento / consumer | Interface básica do MOM: "get: bloqueie até que a fila especificada esteja não vazia e retire a primeira mensagem"; "poll: verifique uma fila especificada em busca de mensagens e retire a primeira, se houver. Nunca bloqueie."; "notify: instale um manipulador (callback) a ser chamado quando uma mensagem for colocada em uma fila específica." → `basic_get` é o poll (scripts de roteamento); `basic_consume` com callback é o notify (`consumer.py`) |
 
-**Classificação nos eixos da aula**: assíncrona; persistente ou transiente conforme a fila e a mensagem (as duas demos mostram os dois lados); confiável com ack e publisher confirms, não-confiável com `auto_ack`; discreta.
+**Classificação nos eixos da aula**: assíncrona; persistente ou transiente conforme a fila e a mensagem (as duas demos mostram os dois lados); confiável com ack manual, não-confiável com `auto_ack`; discreta.
 
-**Além do material** (o que o vídeo acrescenta): headers exchange e default exchange (a aula só traz fanout, direct e topic), round-robin e round-robin ponderado, `auto_ack` x ack manual com reentrega, publisher confirms, prioridade com `x-max-priority`, prefetch/fair dispatch, cuidados de durabilidade no RabbitMQ 4.
+**Além do material** (só o mínimo para as demos funcionarem): os nomes `auto_ack` x ack manual e a reentrega, os cuidados de durabilidade no RabbitMQ 4 e o consumer Node, exigido pela interoperabilidade do [PLANO.md](PLANO.md).
+
+**Cortado do vídeo** para ficar no que a aula ensinou: headers e default exchange, round-robin e round-robin ponderado, publisher confirms, prioridade e fair dispatch. O código continua em `rabbitmq/`, mas não entra na gravação.
 
 ## Conceitos-chave
 - **Exchange, binding, fila:** o producer não publica direto na fila; o broker roteia.
-- **Competing consumers:** consumers na mesma fila dividem as mensagens.
+- **Fila compartilhada:** dois consumers na mesma fila dividem as mensagens; é o que permite a mensagem sem ack ir para C.
 - **Ack e redelivery:** sem ack, a mensagem volta → at-least-once.
-- **Publisher confirms:** o broker confirma ao producer que assumiu a mensagem.
 - **Durabilidade:** fila durável + mensagem persistente.
-- **Prefetch (QoS):** limite de mensagens não confirmadas por consumer.
-- **Prioridade:** reordena mensagens acumuladas.
+- **Prefetch (QoS):** limite de mensagens não confirmadas por consumer (os "créditos" da aula).
 
 ## Teoria (pontos de fala)
 1. Middleware orientado a mensagens: comunicação assíncrona, A e B desacoplados no tempo e no espaço.
 2. AMQP 0-9-1: conexão, canal, exchange, fila, binding.
-3. Tipos de exchange e quando usar cada um.
-4. Garantias de entrega: at-most-once (`auto_ack`) x at-least-once (ack manual + confirms).
+3. Os três tipos de exchange da aula (direct, fanout, topic) e quando usar cada um.
+4. Garantias de entrega: at-most-once (`auto_ack`) x at-least-once (ack manual).
 5. Persistência e seu custo (disco x vazão).
-6. Escala horizontal com competing consumers.
-7. Diferença para Kafka: fila que entrega e apaga x log que retém (detalhe no [KAFKA.md](KAFKA.md)).
+6. Diferença para Kafka: fila que entrega e apaga x log que retém (detalhe no [KAFKA.md](KAFKA.md)).
 
 ## Fora do escopo
-Cluster, quorum queues em detalhe, federation/shovel, streams do RabbitMQ.
+- Não está na aula 6: headers e default exchange, balanceamento (round-robin e ponderado), publisher confirms, prioridade, fair dispatch.
+- Nunca esteve no plano: cluster, quorum queues em detalhe, federation/shovel, streams do RabbitMQ.
 
 ## Plano de implementação
+Registro do que foi implementado. As partes de headers, default, balanceamento, publisher confirm e prioridade foram feitas antes do corte de escopo: o código fica, mas não entra no vídeo.
 
 ### Estrutura da pasta
 ```
@@ -250,8 +239,8 @@ Comandos de cada demo na ordem do roteiro do vídeo, com a saída esperada.
 - **`PRECONDITION_FAILED`:** declarar uma fila que já existe com argumentos diferentes (ex.: sem `x-max-priority`) fecha o canal. Toda declaração passa por `comum.declarar_fila`. Se mudar argumentos, apague a fila no painel.
 - **`docker compose down` sem `-v`** mantém o volume, mas sem `hostname` fixo o nó muda de nome e as filas "somem". Para a demo de restart, use `docker compose restart`.
 - **Filas de roteamento acumulam** entre ensaios. Os scripts fazem `queue_purge` no início.
-- **guest/guest:** o RabbitMQ só aceita o guest via localhost, mas a imagem Docker desliga essa trava (`loopback_users.guest = false`). Numa VPS, crie outro usuário (`RABBITMQ_USER`/`RABBITMQ_PASS`) antes de expor a porta.
+- **guest/guest:** o RabbitMQ só aceita o guest via localhost, mas a imagem Docker desliga essa trava (`loopback_users.guest = false`). Por isso o compose publica só em `127.0.0.1`.
 
 ## Estado
-Implementado em [rabbitmq/](rabbitmq/README.md). Todos os critérios de pronto foram verificados (RabbitMQ 4, pika 1.3, amqplib 0.10).
+Implementado em [rabbitmq/](rabbitmq/README.md). Escopo do vídeo reduzido ao conteúdo da aula 6 (direct, fanout, topic, persistência e confirmação). Todos os critérios de pronto foram verificados (RabbitMQ 4, pika 1.3, amqplib 0.10).
 - Interoperabilidade: a alternância Python/Node exige `--intervalo` no producer. Sem ele, com `prefetch 1`, quem der o ack primeiro leva a próxima mensagem.

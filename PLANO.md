@@ -15,7 +15,8 @@ Para cada protocolo, entender e demonstrar na prática:
 - **Paradigma de comunicação:** síncrono x assíncrono, request/response x streaming x pub/sub.
 
 Cada estudo termina com uma demonstração gravada (máximo de 5 min) mostrando o sistema executando e a comunicação ocorrendo:
-- **RabbitMQ e Kafka:** usam os 5 min completos, porque têm mais características para mostrar.
+- **Kafka:** planejado para 5 min, com 1 min de folga até o limite de 6. Teoria de como funciona em destaque; partição, consumer group, pub/sub com replay em Node e a comparação com o RabbitMQ.
+- **RabbitMQ:** ~5:30 em ritmo natural, dentro do limite de 6 min. Teoria de como funciona em destaque; demos limitadas ao que a aula 6 ensinou (direct, fanout, topic, persistência e confirmação), com as linhas de código de cada uma.
 - **REST e gRPC:** em torno de 4 min, completos em conteúdo, sem enchimento para chegar a 5.
 
 ## Cenário comum
