@@ -1,0 +1,69 @@
+// Contrato (IDL) do serviço de tarefas.
+// Este UNICO arquivo e usado pelo servidor Python e pelos clientes Node.js e Java.
+// A partir dele, cada linguagem gera seu proprio codigo (stubs) automaticamente.
+
+syntax = "proto3";
+
+package tarefas;
+
+option java_multiple_files = true;
+option java_package = "br.uff.sd.tarefas";
+option java_outer_classname = "TarefasProto";
+
+enum StatusTarefa {
+  PENDENTE = 0;
+  EM_ANDAMENTO = 1;
+  CONCLUIDA = 2;
+}
+
+message Tarefa {
+  int32 id = 1;
+  string titulo = 2;
+  string descricao = 3;
+  StatusTarefa status = 4;
+  string criada_por = 5;   // qual cliente (linguagem) criou a tarefa
+}
+
+message NovaTarefa {
+  string titulo = 1;
+  string descricao = 2;
+}
+
+message TarefaId {
+  int32 id = 1;
+}
+
+message FiltroTarefas {
+  bool filtrar_por_status = 1;
+  StatusTarefa status = 2;
+}
+
+message ResumoCriacao {
+  int32 quantidade = 1;
+  repeated int32 ids = 2;
+}
+
+message AtualizacaoStatus {
+  int32 id = 1;
+  StatusTarefa novo_status = 2;
+}
+
+message EventoTarefa {
+  string mensagem = 1;
+  Tarefa tarefa = 2;
+}
+
+service TarefaService {
+  // 1) Unario: 1 pedido -> 1 resposta
+  rpc CriarTarefa (NovaTarefa) returns (Tarefa);
+  rpc BuscarTarefa (TarefaId) returns (Tarefa);
+
+  // 2) Server streaming: 1 pedido -> varias respostas
+  rpc ListarTarefas (FiltroTarefas) returns (stream Tarefa);
+
+  // 3) Client streaming: varios pedidos -> 1 resposta
+  rpc CriarVariasTarefas (stream NovaTarefa) returns (ResumoCriacao);
+
+  // 4) Bidirecional: os dois lados enviam fluxos ao mesmo tempo
+  rpc AtualizarStatus (stream AtualizacaoStatus) returns (stream EventoTarefa);
+}

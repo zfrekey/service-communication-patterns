@@ -1,0 +1,12 @@
+{
+  "name": "cliente-rest-node",
+  "version": "1.0.0",
+  "description": "Cliente REST em Node.js (sem dependencias, usa fetch nativo)",
+  "main": "cliente.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node cliente.js"
+  }
+}
