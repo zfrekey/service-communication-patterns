@@ -1,11 +1,3 @@
-"""
-API REST em Python (FastAPI) do gerenciador de tarefas.
-
-Demonstra: recursos e URIs, metodos HTTP, codigos de status, JSON,
-comunicacao stateless (token em toda requisicao), cache com ETag,
-paginacao/filtros por query string, HATEOAS (links) e documentacao OpenAPI (/docs).
-"""
-
 import hashlib
 import json
 import os

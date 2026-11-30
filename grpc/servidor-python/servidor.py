@@ -1,11 +1,3 @@
-"""
-Servidor gRPC em Python do gerenciador de tarefas.
-
-Implementa os 4 tipos de comunicacao do gRPC definidos em ../proto/tarefas.proto:
-unario, server streaming, client streaming e bidirecional.
-Tambem demonstra metadata (token de autenticacao), codigos de erro e deadline.
-"""
-
 import os
 import threading
 import time

@@ -1,6 +1,3 @@
-// Cliente gRPC em Node.js.
-// Usa o MESMO arquivo .proto do servidor Python: o stub e gerado em tempo de execucao.
-
 const path = require('path');
 const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');

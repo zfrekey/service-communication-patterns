@@ -1,7 +1,3 @@
-// Contrato (IDL) do serviço de tarefas.
-// Este UNICO arquivo e usado pelo servidor Python e pelos clientes Node.js e Java.
-// A partir dele, cada linguagem gera seu proprio codigo (stubs) automaticamente.
-
 syntax = "proto3";
 
 package tarefas;
